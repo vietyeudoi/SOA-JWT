@@ -57,19 +57,42 @@ namespace SOA.Controllers
             return CreatedAtAction(nameof(GetById), new { id = product.Id }, product);
         }
 
-        // PUT /products/{id} - Cập nhật thông tin sản phẩm
+        // PUT /products/{id} - Cập nhật thông tin sản phẩm (hỗ trợ cập nhật một phần, ví dụ chỉ quantity)
         [HttpPut("{id}")]
-        public async Task<IActionResult> Update(int id, [FromBody] ProductRequest request)
+        public async Task<IActionResult> Update(int id, [FromBody] UpdateProductRequest request)
         {
             var product = await _context.Products.FindAsync(id);
             if (product == null)
                 return NotFound(new { message = $"Không tìm thấy sản phẩm với id = {id}" });
 
-            product.Name        = request.Name;
-            product.Description = request.Description;
-            product.Price       = request.Price;
-            product.Quantity    = request.Quantity;
-            product.UpdatedAt   = DateTime.UtcNow;
+            if (request.Name != null)
+            {
+                if (string.IsNullOrWhiteSpace(request.Name))
+                    return BadRequest(new { message = "Tên sản phẩm không được để trống" });
+
+                product.Name = request.Name;
+            }
+
+            if (request.Description != null)
+                product.Description = request.Description;
+
+            if (request.Price.HasValue)
+            {
+                if (request.Price.Value < 0)
+                    return BadRequest(new { message = "Giá sản phẩm không được âm" });
+
+                product.Price = request.Price.Value;
+            }
+
+            if (request.Quantity.HasValue)
+            {
+                if (request.Quantity.Value < 0)
+                    return BadRequest(new { message = "Số lượng sản phẩm không được âm" });
+
+                product.Quantity = request.Quantity.Value;
+            }
+
+            product.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
 
@@ -97,5 +120,13 @@ namespace SOA.Controllers
         public string? Description { get; set; }
         public decimal Price { get; set; }
         public int Quantity { get; set; }
+    }
+
+    public class UpdateProductRequest
+    {
+        public string? Name { get; set; }
+        public string? Description { get; set; }
+        public decimal? Price { get; set; }
+        public int? Quantity { get; set; }
     }
 }

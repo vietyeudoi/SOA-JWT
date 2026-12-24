@@ -55,11 +55,12 @@ namespace SOA.OrderService.Controllers
         public async Task<IActionResult> Create([FromBody] CreateOrderRequest request)
         {
             var authorization = Request.Headers.Authorization.ToString();
+            var lineItems = request.Items ?? new List<CreateOrderLineRequest>();
 
             // Nhóm theo product_id để kiểm tra tổng số lượng yêu cầu của từng sản phẩm
             var products = new Dictionary<int, ProductDto>();
 
-            foreach (var group in request.Items.GroupBy(i => i.ProductId))
+            foreach (var group in lineItems.GroupBy(i => i.ProductId))
             {
                 var lookup = await _productService.GetProductAsync(
                     group.Key,
@@ -91,7 +92,7 @@ namespace SOA.OrderService.Controllers
                 Status = "pending",
                 CreatedAt = now,
                 UpdatedAt = now,
-                OrderItems = request.Items.Select(item =>
+                OrderItems = lineItems.Select(item =>
                 {
                     var product = products[item.ProductId];
 
@@ -185,8 +186,7 @@ namespace SOA.OrderService.Controllers
         [MaxLength(255)]
         public string CustomerEmail { get; set; } = "";
 
-        [Required(ErrorMessage = "Đơn hàng phải có ít nhất một sản phẩm")]
-        [MinLength(1, ErrorMessage = "Đơn hàng phải có ít nhất một sản phẩm")]
+        // items có thể rỗng: tạo đơn trước, sau đó thêm sản phẩm bằng POST /order_items
         public List<CreateOrderLineRequest> Items { get; set; } = new();
     }
 

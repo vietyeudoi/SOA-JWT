@@ -78,8 +78,9 @@ namespace SOA.ReportService.Controllers
         [HttpPost("orders")]
         public async Task<IActionResult> CreateOrderReport([FromBody] CreateOrderReportRequest request)
         {
-            if (request.ItemCosts != null && request.ItemCosts.Any(i => i.CostPrice < 0))
-                return BadRequest(new { message = "Giá vốn (costPrice) không được âm" });
+            if (request.ItemCosts != null &&
+                request.ItemCosts.Any(i => (i.CostPrice ?? 0) < 0 || (i.Cost ?? 0) < 0))
+                return BadRequest(new { message = "Giá vốn (costPrice/cost) không được âm" });
 
             var authorization = Request.Headers.Authorization.ToString();
             var lookup = await _orderService.GetOrderAsync(
@@ -96,7 +97,11 @@ namespace SOA.ReportService.Controllers
             if (request.ItemCosts != null)
             {
                 foreach (var itemCost in request.ItemCosts)
-                    costByProduct[itemCost.ProductId] = itemCost.CostPrice;
+                {
+                    var costPrice = itemCost.CostPrice ?? itemCost.Cost;
+                    if (costPrice.HasValue)
+                        costByProduct[itemCost.ProductId] = costPrice.Value;
+                }
             }
 
             var defaultCostRatio = _configuration.GetValue<decimal?>("Reporting:DefaultCostRatio") ?? 0.7m;
@@ -147,8 +152,11 @@ namespace SOA.ReportService.Controllers
         [HttpPost("products")]
         public async Task<IActionResult> CreateProductReport([FromBody] CreateProductReportRequest request)
         {
-            if (request.CostPrice.HasValue && request.CostPrice.Value < 0)
-                return BadRequest(new { message = "Giá vốn (costPrice) không được âm" });
+            if ((request.CostPrice.HasValue && request.CostPrice.Value < 0) ||
+                (request.Cost.HasValue && request.Cost.Value < 0))
+                return BadRequest(new { message = "Giá vốn (costPrice/cost) không được âm" });
+
+            var explicitCostPrice = request.CostPrice ?? request.Cost;
 
             var orderReport = await _context.OrderReports.FindAsync(request.OrderReportId);
             if (orderReport == null)
@@ -192,10 +200,10 @@ namespace SOA.ReportService.Controllers
                 i.TotalPrice != 0 ? i.TotalPrice : i.UnitPrice * i.Quantity));
 
             decimal cost;
-            if (request.CostPrice.HasValue)
+            if (explicitCostPrice.HasValue)
             {
                 // Nếu có giá vốn đầu vào: cost = costPrice * total_sold
-                cost = RoundMoney(request.CostPrice.Value * totalSold);
+                cost = RoundMoney(explicitCostPrice.Value * totalSold);
             }
             else if (orderReport.TotalRevenue > 0)
             {
@@ -305,7 +313,10 @@ namespace SOA.ReportService.Controllers
         [Range(1, int.MaxValue, ErrorMessage = "product_id phải lớn hơn 0")]
         public int ProductId { get; set; }
 
-        public decimal CostPrice { get; set; }
+        public decimal? CostPrice { get; set; }
+
+        // Alias theo mô tả Bài thực hành 6: { product_id, cost }
+        public decimal? Cost { get; set; }
     }
 
     public class CreateProductReportRequest
@@ -318,5 +329,8 @@ namespace SOA.ReportService.Controllers
 
         // Tùy chọn: giá vốn 1 đơn vị sản phẩm. Nếu không truyền sẽ phân bổ theo báo cáo đơn hàng
         public decimal? CostPrice { get; set; }
+
+        // Alias theo mô tả Bài thực hành 6: { product_id, cost }
+        public decimal? Cost { get; set; }
     }
 }

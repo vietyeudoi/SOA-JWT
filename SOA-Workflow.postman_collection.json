@@ -1,0 +1,466 @@
+{
+  "info": {
+    "_postman_id": "a5d2b6e0-0b7a-4f4e-9a4e-bth6workflow01",
+    "name": "SOA-JWT — Bài thực hành 6: Quy trình mua hàng",
+    "description": "Bộ request Postman kiểm thử toàn bộ quy trình mua hàng: đăng nhập → chọn sản phẩm → tạo đơn → thêm order_items → cập nhật tồn kho → cập nhật trạng thái đơn → tạo báo cáo → xem báo cáo.\n\nĐiều kiện: chạy đủ 3 service (5131 Auth+Product, 5132 Order, 5133 Reporting), đã chạy các script database_setup.sql.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "authHost", "value": "localhost" },
+    { "key": "authPort", "value": "5131" },
+    { "key": "orderPort", "value": "5132" },
+    { "key": "reportPort", "value": "5133" },
+    { "key": "userName", "value": "admin" },
+    { "key": "password", "value": "123456" },
+    { "key": "productId", "value": "5" },
+    { "key": "orderQuantity", "value": "1" },
+    { "key": "token", "value": "" },
+    { "key": "productName", "value": "" },
+    { "key": "productPrice", "value": "" },
+    { "key": "productQuantity", "value": "" },
+    { "key": "newQuantity", "value": "" },
+    { "key": "costPrice", "value": "" },
+    { "key": "orderId", "value": "" },
+    { "key": "orderItemId", "value": "" },
+    { "key": "orderReportId", "value": "" },
+    { "key": "productReportId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01. Đăng nhập lấy JWT (BTH2)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 - đăng nhập thành công', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Có JWT token', () => pm.expect(body.token).to.be.a('string').and.not.empty);",
+              "pm.collectionVariables.set('token', body.token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"userName\": \"{{userName}}\",\n  \"password\": \"{{password}}\"\n}"
+        },
+        "url": {
+          "raw": "http://{{authHost}}:{{authPort}}/login",
+          "protocol": "http",
+          "host": ["{{authHost}}"],
+          "port": "{{authPort}}",
+          "path": ["login"]
+        }
+      }
+    },
+    {
+      "name": "02. Lấy danh sách sản phẩm (Product service)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 - lấy danh sách sản phẩm', () => pm.response.to.have.status(200));",
+              "const products = pm.response.json();",
+              "pm.test('Danh sách sản phẩm không rỗng', () => pm.expect(products).to.be.an('array').that.is.not.empty);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": {
+          "raw": "http://{{authHost}}:{{authPort}}/products",
+          "protocol": "http",
+          "host": ["{{authHost}}"],
+          "port": "{{authPort}}",
+          "path": ["products"]
+        }
+      }
+    },
+    {
+      "name": "03. Xem chi tiết sản phẩm được chọn (lấy giá & tồn kho)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 - lấy chi tiết sản phẩm', () => pm.response.to.have.status(200));",
+              "const p = pm.response.json();",
+              "pm.collectionVariables.set('productName', p.name);",
+              "pm.collectionVariables.set('productPrice', p.price);",
+              "pm.collectionVariables.set('productQuantity', p.quantity);",
+              "const orderedQty = Number(pm.collectionVariables.get('orderQuantity'));",
+              "pm.collectionVariables.set('costPrice', Math.round(Number(p.price) * 0.8));",
+              "pm.collectionVariables.set('newQuantity', Math.max(0, Number(p.quantity) - orderedQty));",
+              "pm.test('Sản phẩm còn đủ tồn kho', () => pm.expect(Number(p.quantity)).to.be.at.least(orderedQty));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": {
+          "raw": "http://{{authHost}}:{{authPort}}/products/{{productId}}",
+          "protocol": "http",
+          "host": ["{{authHost}}"],
+          "port": "{{authPort}}",
+          "path": ["products", "{{productId}}"]
+        }
+      }
+    },
+    {
+      "name": "04. Tạo đơn hàng mới (Order service)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201 - tạo đơn hàng thành công', () => pm.response.to.have.status(201));",
+              "const order = pm.response.json();",
+              "pm.collectionVariables.set('orderId', order.id);",
+              "pm.test('Đơn hàng mới có status = pending', () => pm.expect(order.status).to.eql('pending'));",
+              "pm.test('Đơn hàng mới tổng tiền ban đầu = 0', () => pm.expect(Number(order.totalAmount)).to.eql(0));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"customerName\": \"Khách hàng BTH6\",\n  \"customerEmail\": \"bth6@example.com\",\n  \"items\": []\n}"
+        },
+        "url": {
+          "raw": "http://{{authHost}}:{{orderPort}}/orders",
+          "protocol": "http",
+          "host": ["{{authHost}}"],
+          "port": "{{orderPort}}",
+          "path": ["orders"]
+        }
+      }
+    },
+    {
+      "name": "05. Thêm sản phẩm vào đơn hàng (POST /order_items)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201 - thêm mặt hàng thành công', () => pm.response.to.have.status(201));",
+              "const item = pm.response.json();",
+              "pm.collectionVariables.set('orderItemId', item.id);",
+              "const expectedTotal = Number(pm.collectionVariables.get('productPrice')) * Number(pm.collectionVariables.get('orderQuantity'));",
+              "pm.test('Thành tiền = unitPrice * quantity', () => pm.expect(Number(item.totalPrice)).to.eql(expectedTotal));",
+              "pm.test('Đúng sản phẩm đã chọn', () => pm.expect(Number(item.productId)).to.eql(Number(pm.collectionVariables.get('productId'))));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"orderId\": {{orderId}},\n  \"productId\": {{productId}},\n  \"quantity\": {{orderQuantity}}\n}"
+        },
+        "url": {
+          "raw": "http://{{authHost}}:{{orderPort}}/order_items",
+          "protocol": "http",
+          "host": ["{{authHost}}"],
+          "port": "{{orderPort}}",
+          "path": ["order_items"]
+        }
+      }
+    },
+    {
+      "name": "06. Cập nhật lại số lượng tồn kho sản phẩm (PUT /products/{id})",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const currentQty = Number(pm.collectionVariables.get('productQuantity'));",
+              "const orderedQty = Number(pm.collectionVariables.get('orderQuantity'));",
+              "pm.collectionVariables.set('newQuantity', Math.max(0, currentQty - orderedQty));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 - cập nhật tồn kho thành công', () => pm.response.to.have.status(200));",
+              "const product = pm.response.json();",
+              "pm.test('Số lượng tồn kho đã giảm đúng số lượng đặt', () => pm.expect(Number(product.quantity)).to.eql(Number(pm.collectionVariables.get('newQuantity'))));",
+              "pm.test('Tên sản phẩm không bị thay đổi khi cập nhật một phần', () => pm.expect(product.name).to.eql(pm.collectionVariables.get('productName')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": {{newQuantity}}\n}"
+        },
+        "url": {
+          "raw": "http://{{authHost}}:{{authPort}}/products/{{productId}}",
+          "protocol": "http",
+          "host": ["{{authHost}}"],
+          "port": "{{authPort}}",
+          "path": ["products", "{{productId}}"]
+        }
+      }
+    },
+    {
+      "name": "07. Cập nhật trạng thái đơn hàng = completed",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 - cập nhật trạng thái đơn hàng', () => pm.response.to.have.status(200));",
+              "const order = pm.response.json();",
+              "pm.test('Trạng thái đơn hàng = completed', () => pm.expect(order.status).to.eql('completed'));",
+              "const expectedTotal = Number(pm.collectionVariables.get('productPrice')) * Number(pm.collectionVariables.get('orderQuantity'));",
+              "pm.test('Tổng tiền đơn hàng đúng sau khi thêm mặt hàng', () => pm.expect(Number(order.totalAmount)).to.eql(expectedTotal));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"completed\"\n}"
+        },
+        "url": {
+          "raw": "http://{{authHost}}:{{orderPort}}/orders/{{orderId}}",
+          "protocol": "http",
+          "host": ["{{authHost}}"],
+          "port": "{{orderPort}}",
+          "path": ["orders", "{{orderId}}"]
+        }
+      }
+    },
+    {
+      "name": "08. Tạo báo cáo đơn hàng (Reporting service)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201 - tạo báo cáo đơn hàng thành công', () => pm.response.to.have.status(201));",
+              "const report = pm.response.json();",
+              "pm.collectionVariables.set('orderReportId', report.id);",
+              "const price = Number(pm.collectionVariables.get('productPrice'));",
+              "const costPrice = Number(pm.collectionVariables.get('costPrice'));",
+              "const qty = Number(pm.collectionVariables.get('orderQuantity'));",
+              "pm.test('Doanh thu báo cáo đúng', () => pm.expect(Number(report.totalRevenue)).to.eql(price * qty));",
+              "pm.test('Chi phí báo cáo đúng', () => pm.expect(Number(report.totalCost)).to.eql(costPrice * qty));",
+              "pm.test('Lợi nhuận = doanh thu - chi phí', () => pm.expect(Number(report.totalProfit)).to.eql(price * qty - costPrice * qty));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"orderId\": {{orderId}},\n  \"itemCosts\": [\n    { \"productId\": {{productId}}, \"costPrice\": {{costPrice}} }\n  ]\n}"
+        },
+        "url": {
+          "raw": "http://{{authHost}}:{{reportPort}}/reports/orders",
+          "protocol": "http",
+          "host": ["{{authHost}}"],
+          "port": "{{reportPort}}",
+          "path": ["reports", "orders"]
+        }
+      }
+    },
+    {
+      "name": "09. Tạo báo cáo sản phẩm từ báo cáo đơn hàng",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201 - tạo báo cáo sản phẩm thành công', () => pm.response.to.have.status(201));",
+              "const report = pm.response.json();",
+              "pm.collectionVariables.set('productReportId', report.id);",
+              "const price = Number(pm.collectionVariables.get('productPrice'));",
+              "const costPrice = Number(pm.collectionVariables.get('costPrice'));",
+              "const qty = Number(pm.collectionVariables.get('orderQuantity'));",
+              "pm.test('Tổng số lượng bán đúng', () => pm.expect(Number(report.totalSold)).to.eql(qty));",
+              "pm.test('Doanh thu sản phẩm đúng', () => pm.expect(Number(report.revenue)).to.eql(price * qty));",
+              "pm.test('Chi phí sản phẩm đúng', () => pm.expect(Number(report.cost)).to.eql(costPrice * qty));",
+              "pm.test('Lợi nhuận sản phẩm đúng', () => pm.expect(Number(report.profit)).to.eql(price * qty - costPrice * qty));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"orderReportId\": {{orderReportId}},\n  \"productId\": {{productId}},\n  \"costPrice\": {{costPrice}}\n}"
+        },
+        "url": {
+          "raw": "http://{{authHost}}:{{reportPort}}/reports/products",
+          "protocol": "http",
+          "host": ["{{authHost}}"],
+          "port": "{{reportPort}}",
+          "path": ["reports", "products"]
+        }
+      }
+    },
+    {
+      "name": "10. Xem chi tiết báo cáo đơn hàng vừa tạo",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 - lấy chi tiết báo cáo đơn hàng', () => pm.response.to.have.status(200));",
+              "const report = pm.response.json();",
+              "pm.test('Đúng báo cáo đơn hàng vừa tạo', () => pm.expect(String(report.id)).to.eql(String(pm.collectionVariables.get('orderReportId'))));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": {
+          "raw": "http://{{authHost}}:{{reportPort}}/reports/orders/{{orderReportId}}",
+          "protocol": "http",
+          "host": ["{{authHost}}"],
+          "port": "{{reportPort}}",
+          "path": ["reports", "orders", "{{orderReportId}}"]
+        }
+      }
+    },
+    {
+      "name": "11. Xem danh sách báo cáo đơn hàng",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 - lấy danh sách báo cáo đơn hàng', () => pm.response.to.have.status(200));",
+              "const reports = pm.response.json();",
+              "pm.test('Danh sách chứa báo cáo vừa tạo', () => pm.expect(reports.some(r => String(r.id) === String(pm.collectionVariables.get('orderReportId')))).to.be.true);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": {
+          "raw": "http://{{authHost}}:{{reportPort}}/reports/orders",
+          "protocol": "http",
+          "host": ["{{authHost}}"],
+          "port": "{{reportPort}}",
+          "path": ["reports", "orders"]
+        }
+      }
+    },
+    {
+      "name": "12. Xem chi tiết báo cáo sản phẩm vừa tạo",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 - lấy chi tiết báo cáo sản phẩm', () => pm.response.to.have.status(200));",
+              "const report = pm.response.json();",
+              "pm.test('Đúng báo cáo sản phẩm vừa tạo', () => pm.expect(String(report.id)).to.eql(String(pm.collectionVariables.get('productReportId'))));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": {
+          "raw": "http://{{authHost}}:{{reportPort}}/reports/products/{{productReportId}}",
+          "protocol": "http",
+          "host": ["{{authHost}}"],
+          "port": "{{reportPort}}",
+          "path": ["reports", "products", "{{productReportId}}"]
+        }
+      }
+    },
+    {
+      "name": "13. Xem danh sách báo cáo sản phẩm",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 - lấy danh sách báo cáo sản phẩm', () => pm.response.to.have.status(200));",
+              "const reports = pm.response.json();",
+              "pm.test('Danh sách chứa báo cáo sản phẩm vừa tạo', () => pm.expect(reports.some(r => String(r.id) === String(pm.collectionVariables.get('productReportId')))).to.be.true);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": {
+          "raw": "http://{{authHost}}:{{reportPort}}/reports/products",
+          "protocol": "http",
+          "host": ["{{authHost}}"],
+          "port": "{{reportPort}}",
+          "path": ["reports", "products"]
+        }
+      }
+    }
+  ]
+}

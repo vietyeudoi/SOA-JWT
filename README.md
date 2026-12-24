@@ -14,6 +14,7 @@ Project thực hiện các chức năng chính:
 - Quản lý sản phẩm (CRUD) thông qua RESTful API có xác thực JWT.
 - Quản lý đơn hàng (Order Management) là **service độc lập** trên cổng riêng và database riêng, có kiểm tra tồn kho qua Product service.
 - Báo cáo (Reporting) là **service độc lập** thống kê doanh thu, chi phí, lợi nhuận, hàng bán được theo sản phẩm và đơn hàng.
+- Kết nối quy trình mua hàng hoàn chỉnh (đăng nhập → chọn sản phẩm → tạo đơn → thêm `order_items` → cập nhật tồn kho → cập nhật trạng thái đơn → tạo & xem báo cáo) và kiểm thử bằng Postman collection.
 - Kiểm tra API bằng Swagger và Postman.
 - Có thể kết nối với Angular Frontend.
 
@@ -98,6 +99,7 @@ SOA-JWT/
 │   ├── SOA.ReportService.http     # Ví dụ request HTTP
 │   ├── appsettings.json           # Connection string, JWT & service URLs
 │   └── Program.cs                 # Cấu hình Reporting service
+├── SOA-Workflow.postman_collection.json # Postman collection kiểm thử quy trình (BTH6)
 ├── database_setup.sql             # Script khởi tạo database SOA (Auth + Product)
 ├── SOA.slnx                       # Solution gồm 3 project
 ├── Program.cs                     # Cấu hình service Auth + Product
@@ -596,6 +598,17 @@ Trong hệ thống thực tế nên:
 - [x] Xác thực bằng JWT do service ở Bài thực hành 2 phát hành.
 - [x] Kiểm tra API bằng Swagger, file `.http` và Postman.
 
+### Bài thực hành 6 — Kết nối quy trình và kiểm thử các dịch vụ
+
+- [x] Tạo Postman collection `SOA-Workflow.postman_collection.json` kiểm thử toàn bộ quy trình mua hàng qua 13 request có assertions.
+- [x] Đăng nhập lấy JWT từ service Auth+Product (`5131`), gọi `GET /products`, `GET /products/{id}`.
+- [x] `POST /orders` cho phép tạo đơn trước với `items: []`, sau đó thêm sản phẩm bằng `POST /order_items`.
+- [x] `PUT /products/{id}` hỗ trợ cập nhật một phần (ví dụ chỉ gửi `{"quantity": ...}`) và validate số lượng âm.
+- [x] `PUT /orders/{id}` cập nhật trạng thái đơn hàng (`completed`) và giữ đúng tổng tiền.
+- [x] `POST /reports/orders`, `POST /reports/products` hỗ trợ alias `cost` (theo mô tả BTH6) bên cạnh `costPrice`, giữ tương thích BTH5.
+- [x] `GET /reports/orders`, `GET /reports/orders/{id}`, `GET /reports/products`, `GET /reports/products/{id}` xem báo cáo vừa tạo.
+- [x] Kiểm thử thực tế thành công với 3 service chạy độc lập (cổng `5131`, `5132`, `5133`).
+
 ---
 
 ## 15. Bài thực hành 4 — Order Management Service (SOA)
@@ -989,7 +1002,66 @@ Authorization: Bearer <JWT_TOKEN>
 
 ---
 
-## 17. GitHub
+## 17. Bài thực hành 6 — Kết nối quy trình và kiểm thử các dịch vụ
+
+### Luồng quy trình mua hàng
+
+| Bước | Thao tác | API |
+|---|---|---|
+| 1 | Đăng nhập lấy JWT | `POST http://localhost:5131/login` |
+| 2 | Xem danh sách sản phẩm, chọn sản phẩm | `GET http://localhost:5131/products`, `GET http://localhost:5131/products/{id}` |
+| 3 | Tạo đơn hàng mới (`items: []`) | `POST http://localhost:5132/orders` |
+| 4 | Thêm sản phẩm vào đơn | `POST http://localhost:5132/order_items` |
+| 5 | Cập nhật lại số lượng tồn kho | `PUT http://localhost:5131/products/{id}` |
+| 6 | Cập nhật trạng thái đơn (`completed`) | `PUT http://localhost:5132/orders/{id}` |
+| 7 | Tạo báo cáo đơn hàng | `POST http://localhost:5133/reports/orders` |
+| 8 | Tạo báo cáo sản phẩm | `POST http://localhost:5133/reports/products` |
+| 9 | Xem báo cáo đơn hàng / sản phẩm | `GET http://localhost:5133/reports/orders`, `/reports/orders/{id}`, `/reports/products`, `/reports/products/{id}` |
+
+### Nâng cấp API phục vụ quy trình
+
+- **`POST /orders`**: `items` có thể rỗng — tạo đơn hàng trước (`total_amount = 0`, `status = pending`), sau đó thêm từng sản phẩm bằng `POST /order_items`.
+- **`PUT /products/{id}`**: hỗ trợ cập nhật một phần — chỉ cập nhật các trường được gửi lên (ví dụ `{ "quantity": 28 }`), giữ nguyên các trường khác; trả `400` nếu `price`/`quantity` âm hoặc `name` rỗng.
+- **`POST /reports/orders`**: `itemCosts` chấp nhận `{ "productId", "costPrice" }` hoặc alias `{ "product_id", "cost" }` (theo mô tả BTH6).
+- **`POST /reports/products`**: chấp nhận `costPrice` hoặc alias `cost`. Không truyền giá vốn thì phân bổ chi phí theo tỷ trọng doanh thu của báo cáo đơn hàng.
+
+### Kiểm thử bằng Postman
+
+1. Chạy đủ 3 service (`5131`, `5132`, `5133`) và đã chạy các script `database_setup.sql`.
+2. Import file [`SOA-Workflow.postman_collection.json`](SOA-Workflow.postman_collection.json) vào Postman.
+3. Chạy collection (Collection Runner) theo thứ tự 01 → 13; các biến `token`, `orderId`, `orderItemId`, `orderReportId`, `productReportId` được tự động capture.
+4. Biến mặc định có thể chỉnh trong tab **Variables** của collection:
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `authHost` | `localhost` | Host của service Auth+Product |
+| `authPort` | `5131` | Cổng Auth+Product |
+| `orderPort` | `5132` | Cổng Order service |
+| `reportPort` | `5133` | Cổng Report service |
+| `userName` / `password` | `admin` / `123456` | Tài khoản test |
+| `productId` | `5` | Sản phẩm chọn mua (Tai nghe Sony, tồn kho 30) |
+| `orderQuantity` | `1` | Số lượng đặt mua |
+
+- Giá vốn 1 đơn vị được tính tự động: `costPrice = round(productPrice * 0.8)`.
+- Tồn kho mới được tính tự động: `newQuantity = productQuantity - orderQuantity`.
+- Collection gồm 13 request kèm assertions: status code, `token` không rỗng, đúng sản phẩm, `totalPrice = unitPrice * quantity`, tồn kho giảm đúng, trạng thái `completed`, doanh thu/chi phí/lợi nhuận khớp công thức, báo cáo vừa tạo có trong danh sách và tra cứu chi tiết được.
+
+### Kết quả kiểm thử
+
+- Build `dotnet build SOA.slnx` thành công (0 warning, 0 error).
+- Login OK, `GET /products` trả 5 sản phẩm.
+- Sản phẩm id `5` (Tai nghe Sony WH-1000): `price = 6,500,000`, `quantity = 30`, `costPrice = 5,200,000`; đặt `2` sản phẩm.
+- `POST /orders` với `items: []` → tạo đơn `id = 5`, `totalAmount = 0`, `status = pending`.
+- `POST /order_items` → `totalPrice = 13,000,000`; đơn hàng cập nhật `totalAmount = 13,000,000`.
+- `PUT /products/5` với `{ "quantity": 28 }` → giữ nguyên tên sản phẩm, `quantity = 28`; `quantity = -1` trả `400`.
+- `PUT /orders/5` với `{ "status": "completed" }` → `status = completed`, `totalAmount = 13,000,000`.
+- `POST /reports/orders` (`itemCosts: [{ productId: 5, cost: 5200000 }]`) → `totalRevenue = 13,000,000`, `totalCost = 10,400,000`, `totalProfit = 2,600,000`.
+- `POST /reports/products` (`cost: 5200000`) → `totalSold = 2`, `revenue = 13,000,000`, `cost = 10,400,000`, `profit = 2,600,000`.
+- Các `GET` báo cáo trả đúng báo cáo vừa tạo (orderReports = 3, productReports = 4).
+
+---
+
+## 18. GitHub
 
 Repository:
 
@@ -1009,9 +1081,15 @@ Nhánh Bài thực hành 5:
 feature/bth5-reporting-service
 ```
 
+Nhánh Bài thực hành 6:
+
+```text
+feature/bth6-workflow-testing
+```
+
 ---
 
-## 18. Tác giả
+## 19. Tác giả
 
 **Project:** SOA-JWT
 
