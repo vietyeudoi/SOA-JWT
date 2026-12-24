@@ -12,6 +12,7 @@ Project thực hiện các chức năng chính:
 - Xác thực JWT Token bằng ASP.NET Core Authentication.
 - Bảo vệ API bằng `[Authorize]`.
 - Quản lý sản phẩm (CRUD) thông qua RESTful API có xác thực JWT.
+- Quản lý đơn hàng (Order Management) là **service độc lập** trên cổng riêng và database riêng, có kiểm tra tồn kho qua Product service.
 - Kiểm tra API bằng Swagger và Postman.
 - Có thể kết nối với Angular Frontend.
 
@@ -62,8 +63,26 @@ SOA-JWT/
 │   └── Product.cs                 # Model sản phẩm
 ├── Services/
 │   └── JwtService.cs              # Dịch vụ sinh JWT
-├── database_setup.sql             # Script khởi tạo toàn bộ database
-├── Program.cs                     # Cấu hình ứng dụng
+├── SOA.OrderService/              # Bài thực hành 4 — Order service độc lập
+│   ├── Controllers/
+│   │   ├── OrdersController.cs    # API quản lý đơn hàng
+│   │   └── OrderItemsController.cs# API chi tiết đơn hàng
+│   ├── Data/
+│   │   └── OrderDbContext.cs      # DbContext cho database SOA_Orders
+│   ├── Models/
+│   │   ├── Order.cs               # Model đơn hàng
+│   │   └── OrderItem.cs           # Model chi tiết đơn hàng
+│   ├── Services/
+│   │   └── ProductServiceClient.cs# Gọi Product service kiểm tra tồn kho
+│   ├── Properties/
+│   │   └── launchSettings.json    # Cổng 5132
+│   ├── database_setup.sql         # Script khởi tạo database SOA_Orders
+│   ├── SOA.OrderService.http      # Ví dụ request HTTP
+│   ├── appsettings.json           # Connection string & JWT
+│   └── Program.cs                 # Cấu hình Order service
+├── database_setup.sql             # Script khởi tạo database SOA (Auth + Product)
+├── SOA.slnx                       # Solution gồm 2 project
+├── Program.cs                     # Cấu hình service Auth + Product
 └── appsettings.json               # Cấu hình connection string & JWT
 ```
 
@@ -112,6 +131,44 @@ Chạy file **`database_setup.sql`** trong SQL Server Management Studio — scri
 ```
 
 > Xem chi tiết trong file [`database_setup.sql`](database_setup.sql).
+
+### Database `SOA_Orders` *(Bài thực hành 4 — Order Management)*
+
+Order service dùng **database riêng** `SOA_Orders` (tách khỏi database `SOA` của Auth + Product service).
+
+#### Bảng `orders`
+
+| Trường | Kiểu dữ liệu | Mô tả |
+|---|---|---|
+| `id` | INT (PK, IDENTITY) | ID duy nhất của đơn hàng |
+| `customer_name` | NVARCHAR(255) | Tên khách hàng |
+| `customer_email` | NVARCHAR(255) | Email khách hàng |
+| `total_amount` | DECIMAL(18, 2) | Tổng số tiền của đơn hàng |
+| `status` | VARCHAR(50) | Trạng thái: `pending`, `completed`, `cancelled` |
+| `created_at` | DATETIME2 | Ngày tạo đơn hàng |
+| `updated_at` | DATETIME2 | Ngày cập nhật lần cuối |
+
+#### Bảng `order_items`
+
+| Trường | Kiểu dữ liệu | Mô tả |
+|---|---|---|
+| `id` | INT (PK, IDENTITY) | ID duy nhất của chi tiết đơn hàng |
+| `order_id` | INT (FK → `orders.id`) | ID đơn hàng |
+| `product_id` | INT | ID sản phẩm (tham chiếu Product service) |
+| `product_name` | NVARCHAR(255) | Tên sản phẩm tại thời điểm đặt hàng |
+| `quantity` | INT | Số lượng sản phẩm trong đơn hàng |
+| `unit_price` | DECIMAL(18, 2) | Giá sản phẩm tại thời điểm đặt hàng |
+| `total_price` | DECIMAL(18, 2) | Tổng giá trị (`quantity * unit_price`) |
+
+> **Lưu ý:** Đề bài ghi `DECIMAL(10, 2)` cho các cột tiền tệ; project dùng `DECIMAL(18, 2)` để tránh tràn số vì giá sản phẩm tính bằng VND khá lớn (ví dụ 3 sản phẩm 45.000.000đ đã vượt giới hạn của `DECIMAL(10, 2)`).
+
+Khởi tạo database Order:
+
+```text
+Chạy file: SOA.OrderService/database_setup.sql
+```
+
+Script tạo database `SOA_Orders`, hai bảng `orders`, `order_items` (khóa ngoại `ON DELETE CASCADE`) và dữ liệu mẫu.
 
 ### Tài khoản test
 
@@ -199,6 +256,23 @@ Protected API
 | `POST` | `/products` | Thêm sản phẩm mới | ✅ |
 | `PUT` | `/products/{id}` | Cập nhật thông tin sản phẩm | ✅ |
 | `DELETE` | `/products/{id}` | Xóa sản phẩm | ✅ |
+
+### 7.3 Order API *(Bài thực hành 4 — Order Management Service)*
+
+Service chạy trên cổng riêng: **`http://localhost:5132`**, database riêng: **`SOA_Orders`**.
+
+| Method | Endpoint | Mô tả | Yêu cầu JWT |
+|---|---|---|---|
+| `GET` | `/orders` | Lấy danh sách tất cả đơn hàng | ✅ |
+| `GET` | `/orders/{id}` | Lấy thông tin chi tiết một đơn hàng | ✅ |
+| `POST` | `/orders` | Tạo đơn hàng mới (kiểm tra tồn kho) | ✅ |
+| `PUT` | `/orders/{id}` | Cập nhật trạng thái đơn hàng | ✅ |
+| `DELETE` | `/orders/{id}` | Xóa một đơn hàng | ✅ |
+| `GET` | `/order_items` | Lấy danh sách tất cả mặt hàng trong đơn hàng | ✅ |
+| `GET` | `/order_items/{id}` | Lấy thông tin chi tiết một mặt hàng | ✅ |
+| `POST` | `/order_items` | Tạo mặt hàng mới trong đơn hàng | ✅ |
+| `PUT` | `/order_items/{id}` | Cập nhật mặt hàng | ✅ |
+| `DELETE` | `/order_items/{id}` | Xóa một mặt hàng trong đơn hàng | ✅ |
 
 ---
 
@@ -429,9 +503,212 @@ Trong hệ thống thực tế nên:
 - [x] `DELETE /products/{id}` — Xóa sản phẩm.
 - [x] Tất cả API sản phẩm được bảo vệ bằng JWT.
 
+### Bài thực hành 4 — Order Management Service (SOA)
+
+- [x] Tạo project service độc lập `SOA.OrderService` chạy trên cổng riêng `5132`.
+- [x] Tạo database riêng `SOA_Orders` với bảng `orders` và `order_items`.
+- [x] `GET /orders` — Lấy danh sách đơn hàng (kèm chi tiết).
+- [x] `GET /orders/{id}` — Lấy chi tiết một đơn hàng.
+- [x] `POST /orders` — Tạo đơn hàng mới, kiểm tra tồn kho qua Product service.
+- [x] `PUT /orders/{id}` — Cập nhật trạng thái đơn hàng (`pending`, `completed`, `cancelled`).
+- [x] `DELETE /orders/{id}` — Xóa đơn hàng (xóa cascade `order_items`).
+- [x] `GET /order_items`, `GET /order_items/{id}` — Xem danh sách / chi tiết mặt hàng.
+- [x] `POST /order_items`, `PUT /order_items/{id}`, `DELETE /order_items/{id}` — CRUD mặt hàng, tự tính lại tổng tiền đơn hàng.
+- [x] Xác thực bằng JWT do service ở Bài thực hành 2 phát hành.
+- [x] Kiểm tra API bằng Swagger, file `.http` và Postman.
+
 ---
 
-## 15. GitHub
+## 15. Bài thực hành 4 — Order Management Service (SOA)
+
+### Kiến trúc
+
+```text
+                    ┌──────────────────────────────┐
+                    │   SOA (Auth + Product)       │
+                    │   http://localhost:5131      │
+                    │   Database: SOA              │
+                    │   - POST /login              │
+                    │   - GET  /products/{id}      │
+                    └──────────┬───────────────────┘
+                               │ JWT token + kiểm tra tồn kho
+                               │ (gọi HTTP kèm Bearer token)
+                    ┌──────────▼───────────────────┐
+                    │   SOA.OrderService           │
+                    │   http://localhost:5132      │
+                    │   Database: SOA_Orders       │
+                    │   - /orders                  │
+                    │   - /order_items             │
+                    └──────────────────────────────┘
+```
+
+- Order service hoạt động **độc lập** trên cổng `5132` và database `SOA_Orders`.
+- Token JWT vẫn do `POST /login` của service ở Bài thực hành 2 cấp; Order service xác thực token bằng cùng `Jwt:Key`, `Jwt:Issuer`, `Jwt:Audience`.
+- Khi tạo/cập nhật sản phẩm trong đơn hàng, Order service gọi `GET /products/{id}` của Product service (forward header `Authorization`) để kiểm tra sản phẩm tồn tại và đủ số lượng tồn kho.
+- Nếu sản phẩm không tồn tại hoặc không đủ tồn kho → `400 Bad Request`; nếu không kết nối được Product service → `503 Service Unavailable`.
+
+### Cấu hình
+
+`SOA.OrderService/appsettings.json`:
+
+```json
+{
+  "Urls": "http://localhost:5132",
+  "ConnectionStrings": {
+    "DefaultConnection": "Server=(localdb)\\MSSQLLocalDB;Database=SOA_Orders;Trusted_Connection=True;TrustServerCertificate=True"
+  },
+  "Jwt": {
+    "Key": "SOA_JWT_SECRET_KEY_12345678901234567890",
+    "Issuer": "SOA",
+    "Audience": "SOA"
+  },
+  "ProductService": {
+    "BaseUrl": "http://localhost:5131"
+  }
+}
+```
+
+### Chạy hai service
+
+1. Chạy script database cho cả hai service:
+
+```text
+database_setup.sql
+SOA.OrderService/database_setup.sql
+```
+
+2. Chạy service Auth + Product (cổng `5131`):
+
+```bash
+dotnet run --project SOA.csproj --launch-profile http
+```
+
+3. Chạy Order service (cổng `5132`):
+
+```bash
+dotnet run --project SOA.OrderService/SOA.OrderService.csproj --launch-profile http
+```
+
+4. Swagger:
+
+```text
+http://localhost:5131/swagger/index.html   # Auth + Product service
+http://localhost:5132/swagger/index.html   # Order service
+```
+
+### Ví dụ sử dụng
+
+**Bước 1 — Lấy JWT token từ service xác thực (Bài thực hành 2):**
+
+```http
+POST http://localhost:5131/login
+Content-Type: application/json
+
+{
+  "userName": "admin",
+  "password": "123456"
+}
+```
+
+**Bước 2 — Tạo đơn hàng mới (kiểm tra tồn kho):**
+
+```http
+POST http://localhost:5132/orders
+Authorization: Bearer <JWT_TOKEN>
+Content-Type: application/json
+
+{
+  "customerName": "Nguyễn Văn C",
+  "customerEmail": "nguyenvanc@example.com",
+  "items": [
+    { "productId": 1, "quantity": 1 },
+    { "productId": 5, "quantity": 2 }
+  ]
+}
+```
+
+Kết quả `201 Created`:
+
+```json
+{
+  "id": 4,
+  "customerName": "Nguyễn Văn C",
+  "customerEmail": "nguyenvanc@example.com",
+  "totalAmount": 38000000.00,
+  "status": "pending",
+  "createdAt": "2026-12-24T08:30:35Z",
+  "updatedAt": "2026-12-24T08:30:35Z",
+  "orderItems": [
+    {
+      "id": 5,
+      "orderId": 4,
+      "productId": 1,
+      "productName": "Laptop Dell XPS 15",
+      "quantity": 1,
+      "unitPrice": 25000000.00,
+      "totalPrice": 25000000.00
+    },
+    {
+      "id": 6,
+      "orderId": 4,
+      "productId": 5,
+      "productName": "Tai nghe Sony WH-1000",
+      "quantity": 2,
+      "unitPrice": 6500000.00,
+      "totalPrice": 13000000.00
+    }
+  ]
+}
+```
+
+> `productName`, `unitPrice` được lấy từ Product service tại thời điểm đặt hàng; `totalAmount` được tính tự động từ các `order_items`.
+
+**Bước 3 — Cập nhật trạng thái đơn hàng:**
+
+```http
+PUT http://localhost:5132/orders/4
+Authorization: Bearer <JWT_TOKEN>
+Content-Type: application/json
+
+{
+  "status": "completed"
+}
+```
+
+Trạng thái hợp lệ: `pending`, `completed`, `cancelled`.
+
+**Bước 4 — CRUD mặt hàng trong đơn hàng:**
+
+```http
+GET    http://localhost:5132/order_items
+GET    http://localhost:5132/order_items/{id}
+POST   http://localhost:5132/order_items
+PUT    http://localhost:5132/order_items/{id}
+DELETE http://localhost:5132/order_items/{id}
+Authorization: Bearer <JWT_TOKEN>
+```
+
+Ví dụ thêm mặt hàng:
+
+```http
+POST http://localhost:5132/order_items
+Authorization: Bearer <JWT_TOKEN>
+Content-Type: application/json
+
+{
+  "orderId": 2,
+  "productId": 3,
+  "quantity": 1
+}
+```
+
+Khi thêm/cập nhật/xóa `order_items`, `total_amount` và `updated_at` của đơn hàng được tự động cập nhật.
+
+> Có thể dùng file [`SOA.OrderService/SOA.OrderService.http`](SOA.OrderService/SOA.OrderService.http) để gửi toàn bộ request mẫu.
+
+---
+
+## 16. GitHub
 
 Repository:
 
@@ -439,9 +716,15 @@ Repository:
 https://github.com/vietyeudoi/SOA-JWT.git
 ```
 
+Nhánh Bài thực hành 4:
+
+```text
+feature/bth4-order-management
+```
+
 ---
 
-## 16. Tác giả
+## 17. Tác giả
 
 **Project:** SOA-JWT
 

@@ -1,0 +1,82 @@
+@OrderService_HostAddress = http://localhost:5132
+@AuthService_HostAddress = http://localhost:5131
+
+### 1. Đăng nhập qua service xác thực (Bài thực hành 2) để lấy JWT token
+# @name login
+POST {{AuthService_HostAddress}}/login
+Content-Type: application/json
+
+{
+  "userName": "admin",
+  "password": "123456"
+}
+
+###
+@token = {{login.response.body.token}}
+
+### 2. Lấy danh sách đơn hàng
+GET {{OrderService_HostAddress}}/orders
+Authorization: Bearer {{token}}
+
+### 3. Lấy chi tiết đơn hàng id = 1
+GET {{OrderService_HostAddress}}/orders/1
+Authorization: Bearer {{token}}
+
+### 4. Tạo đơn hàng mới (kiểm tra tồn kho qua Product service)
+POST {{OrderService_HostAddress}}/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "customerName": "Nguyễn Văn C",
+  "customerEmail": "nguyenvanc@example.com",
+  "items": [
+    { "productId": 1, "quantity": 1 },
+    { "productId": 5, "quantity": 2 }
+  ]
+}
+
+### 5. Cập nhật trạng thái đơn hàng id = 1
+PUT {{OrderService_HostAddress}}/orders/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "status": "completed"
+}
+
+### 6. Xóa đơn hàng id = 1
+DELETE {{OrderService_HostAddress}}/orders/1
+Authorization: Bearer {{token}}
+
+### 7. Lấy danh sách mặt hàng trong đơn hàng
+GET {{OrderService_HostAddress}}/order_items
+Authorization: Bearer {{token}}
+
+### 8. Lấy chi tiết mặt hàng id = 1
+GET {{OrderService_HostAddress}}/order_items/1
+Authorization: Bearer {{token}}
+
+### 9. Thêm mặt hàng vào đơn hàng
+POST {{OrderService_HostAddress}}/order_items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "orderId": 2,
+  "productId": 3,
+  "quantity": 1
+}
+
+### 10. Cập nhật số lượng mặt hàng id = 1
+PUT {{OrderService_HostAddress}}/order_items/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "quantity": 2
+}
+
+### 11. Xóa mặt hàng id = 1
+DELETE {{OrderService_HostAddress}}/order_items/1
+Authorization: Bearer {{token}}

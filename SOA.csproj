@@ -1,10 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net9.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Order service là một project độc lập, không biên dịch cùng project SOA -->
+    <Compile Remove="SOA.OrderService\**" />
+    <Content Remove="SOA.OrderService\**" />
+    <EmbeddedResource Remove="SOA.OrderService\**" />
+    <None Remove="SOA.OrderService\**" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="9.0.10" />

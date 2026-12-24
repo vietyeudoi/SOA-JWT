@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="SOA.csproj" />
+  <Project Path="SOA.OrderService/SOA.OrderService.csproj" />
+</Solution>
