@@ -7,11 +7,15 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Order service là một project độc lập, không biên dịch cùng project SOA -->
+    <!-- Các service độc lập (Order, Reporting) không biên dịch cùng project SOA -->
     <Compile Remove="SOA.OrderService\**" />
     <Content Remove="SOA.OrderService\**" />
     <EmbeddedResource Remove="SOA.OrderService\**" />
     <None Remove="SOA.OrderService\**" />
+    <Compile Remove="SOA.ReportService\**" />
+    <Content Remove="SOA.ReportService\**" />
+    <EmbeddedResource Remove="SOA.ReportService\**" />
+    <None Remove="SOA.ReportService\**" />
   </ItemGroup>
 
   <ItemGroup>

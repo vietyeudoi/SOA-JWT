@@ -1,0 +1,83 @@
+@ReportService_HostAddress = http://localhost:5133
+@AuthService_HostAddress = http://localhost:5131
+
+### 1. Đăng nhập qua service xác thực (Bài thực hành 2) để lấy JWT token
+# @name login
+POST {{AuthService_HostAddress}}/login
+Content-Type: application/json
+
+{
+  "userName": "admin",
+  "password": "123456"
+}
+
+###
+@token = {{login.response.body.token}}
+
+### 2. Lấy danh sách báo cáo theo sản phẩm
+GET {{ReportService_HostAddress}}/reports/products
+Authorization: Bearer {{token}}
+
+### 3. Lấy chi tiết báo cáo sản phẩm id = 1
+GET {{ReportService_HostAddress}}/reports/products/1
+Authorization: Bearer {{token}}
+
+### 4. Lấy danh sách báo cáo theo đơn hàng
+GET {{ReportService_HostAddress}}/reports/orders
+Authorization: Bearer {{token}}
+
+### 5. Lấy chi tiết báo cáo đơn hàng id = 1
+GET {{ReportService_HostAddress}}/reports/orders/1
+Authorization: Bearer {{token}}
+
+### 6. Tạo báo cáo đơn hàng mới từ dữ liệu Order service (dùng DefaultCostRatio)
+# @name createOrderReport
+POST {{ReportService_HostAddress}}/reports/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "orderId": 2
+}
+
+### 7. Tạo báo cáo đơn hàng với giá vốn từng sản phẩm
+POST {{ReportService_HostAddress}}/reports/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "orderId": 1,
+  "itemCosts": [
+    { "productId": 1, "costPrice": 20000000 },
+    { "productId": 5, "costPrice": 5000000 }
+  ]
+}
+
+### 8. Tạo báo cáo sản phẩm từ báo cáo đơn hàng id = 1 (phân bổ chi phí)
+POST {{ReportService_HostAddress}}/reports/products
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "orderReportId": 1,
+  "productId": 1
+}
+
+### 9. Tạo báo cáo sản phẩm với giá vốn nhập vào
+POST {{ReportService_HostAddress}}/reports/products
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "orderReportId": 1,
+  "productId": 5,
+  "costPrice": 5000000
+}
+
+### 10. Xóa báo cáo sản phẩm id = 1
+DELETE {{ReportService_HostAddress}}/reports/products/1
+Authorization: Bearer {{token}}
+
+### 11. Xóa báo cáo đơn hàng id = 1 (xóa cascade báo cáo sản phẩm)
+DELETE {{ReportService_HostAddress}}/reports/orders/1
+Authorization: Bearer {{token}}

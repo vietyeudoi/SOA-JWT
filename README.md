@@ -13,6 +13,7 @@ Project thực hiện các chức năng chính:
 - Bảo vệ API bằng `[Authorize]`.
 - Quản lý sản phẩm (CRUD) thông qua RESTful API có xác thực JWT.
 - Quản lý đơn hàng (Order Management) là **service độc lập** trên cổng riêng và database riêng, có kiểm tra tồn kho qua Product service.
+- Báo cáo (Reporting) là **service độc lập** thống kê doanh thu, chi phí, lợi nhuận, hàng bán được theo sản phẩm và đơn hàng.
 - Kiểm tra API bằng Swagger và Postman.
 - Có thể kết nối với Angular Frontend.
 
@@ -80,8 +81,25 @@ SOA-JWT/
 │   ├── SOA.OrderService.http      # Ví dụ request HTTP
 │   ├── appsettings.json           # Connection string & JWT
 │   └── Program.cs                 # Cấu hình Order service
+├── SOA.ReportService/             # Bài thực hành 5 — Reporting service độc lập
+│   ├── Controllers/
+│   │   └── ReportsController.cs   # API báo cáo sản phẩm & đơn hàng
+│   ├── Data/
+│   │   └── ReportDbContext.cs     # DbContext cho database SOA_Reports
+│   ├── Models/
+│   │   ├── OrderReport.cs         # Model báo cáo đơn hàng
+│   │   └── ProductReport.cs       # Model báo cáo sản phẩm
+│   ├── Services/
+│   │   ├── OrderServiceClient.cs  # Gọi Order service lấy dữ liệu đơn
+│   │   └── ProductServiceClient.cs# Gọi Product service lấy dữ liệu sản phẩm
+│   ├── Properties/
+│   │   └── launchSettings.json    # Cổng 5133
+│   ├── database_setup.sql         # Script khởi tạo database SOA_Reports
+│   ├── SOA.ReportService.http     # Ví dụ request HTTP
+│   ├── appsettings.json           # Connection string, JWT & service URLs
+│   └── Program.cs                 # Cấu hình Reporting service
 ├── database_setup.sql             # Script khởi tạo database SOA (Auth + Product)
-├── SOA.slnx                       # Solution gồm 2 project
+├── SOA.slnx                       # Solution gồm 3 project
 ├── Program.cs                     # Cấu hình service Auth + Product
 └── appsettings.json               # Cấu hình connection string & JWT
 ```
@@ -169,6 +187,40 @@ Chạy file: SOA.OrderService/database_setup.sql
 ```
 
 Script tạo database `SOA_Orders`, hai bảng `orders`, `order_items` (khóa ngoại `ON DELETE CASCADE`) và dữ liệu mẫu.
+
+### Database `SOA_Reports` *(Bài thực hành 5 — Reporting)*
+
+Reporting service dùng **database riêng** `SOA_Reports` (tách khỏi `SOA` và `SOA_Orders`).
+
+#### Bảng `orders_reports`
+
+| Trường | Kiểu dữ liệu | Mô tả |
+|---|---|---|
+| `id` | INT (PK, IDENTITY) | ID báo cáo đơn hàng |
+| `order_id` | INT | ID đơn hàng (tham chiếu Order service) |
+| `total_revenue` | DECIMAL(18, 2) | Tổng doanh thu của đơn hàng |
+| `total_cost` | DECIMAL(18, 2) | Tổng chi phí nhập sản phẩm trong đơn hàng |
+| `total_profit` | DECIMAL(18, 2) | Tổng lợi nhuận (`total_revenue - total_cost`) |
+
+#### Bảng `product_reports`
+
+| Trường | Kiểu dữ liệu | Mô tả |
+|---|---|---|
+| `id` | INT (PK, IDENTITY) | ID báo cáo sản phẩm |
+| `order_report_id` | INT (FK → `orders_reports.id`) | ID báo cáo đơn hàng liên kết |
+| `product_id` | INT | ID sản phẩm (tham chiếu Product service) |
+| `total_sold` | INT | Tổng số lượng sản phẩm đã bán |
+| `revenue` | DECIMAL(18, 2) | Doanh thu từ sản phẩm |
+| `cost` | DECIMAL(18, 2) | Chi phí nhập sản phẩm |
+| `profit` | DECIMAL(18, 2) | Lợi nhuận (`revenue - cost`) |
+
+Khởi tạo database Report:
+
+```text
+Chạy file: SOA.ReportService/database_setup.sql
+```
+
+Script tạo database `SOA_Reports`, hai bảng `orders_reports`, `product_reports` (khóa ngoại `ON DELETE CASCADE`) và dữ liệu mẫu.
 
 ### Tài khoản test
 
@@ -273,6 +325,21 @@ Service chạy trên cổng riêng: **`http://localhost:5132`**, database riêng
 | `POST` | `/order_items` | Tạo mặt hàng mới trong đơn hàng | ✅ |
 | `PUT` | `/order_items/{id}` | Cập nhật mặt hàng | ✅ |
 | `DELETE` | `/order_items/{id}` | Xóa một mặt hàng trong đơn hàng | ✅ |
+
+### 7.4 Reporting API *(Bài thực hành 5 — Reporting Service)*
+
+Service chạy trên cổng riêng: **`http://localhost:5133`**, database riêng: **`SOA_Reports`**.
+
+| Method | Endpoint | Mô tả | Yêu cầu JWT |
+|---|---|---|---|
+| `GET` | `/reports/products` | Lấy danh sách tất cả báo cáo theo sản phẩm | ✅ |
+| `GET` | `/reports/products/{id}` | Lấy chi tiết báo cáo của một sản phẩm | ✅ |
+| `GET` | `/reports/orders` | Lấy danh sách tất cả báo cáo theo đơn hàng | ✅ |
+| `GET` | `/reports/orders/{id}` | Lấy chi tiết báo cáo của một đơn hàng | ✅ |
+| `POST` | `/reports/products` | Tạo báo cáo sản phẩm từ dữ liệu Product + Order service | ✅ |
+| `POST` | `/reports/orders` | Tạo báo cáo đơn hàng từ dữ liệu Order service | ✅ |
+| `DELETE` | `/reports/products/{id}` | Xóa báo cáo sản phẩm | ✅ |
+| `DELETE` | `/reports/orders/{id}` | Xóa báo cáo đơn hàng | ✅ |
 
 ---
 
@@ -517,6 +584,18 @@ Trong hệ thống thực tế nên:
 - [x] Xác thực bằng JWT do service ở Bài thực hành 2 phát hành.
 - [x] Kiểm tra API bằng Swagger, file `.http` và Postman.
 
+### Bài thực hành 5 — Reporting Service (SOA)
+
+- [x] Tạo project service độc lập `SOA.ReportService` chạy trên cổng riêng `5133`.
+- [x] Tạo database riêng `SOA_Reports` với bảng `orders_reports` và `product_reports`.
+- [x] `GET /reports/products`, `GET /reports/products/{id}` — Xem báo cáo sản phẩm.
+- [x] `GET /reports/orders`, `GET /reports/orders/{id}` — Xem báo cáo đơn hàng.
+- [x] `POST /reports/orders` — Tạo báo cáo đơn hàng từ dữ liệu Order service, tính doanh thu/chi phí/lợi nhuận.
+- [x] `POST /reports/products` — Tạo báo cáo sản phẩm từ dữ liệu Product service + Order service.
+- [x] `DELETE /reports/products/{id}`, `DELETE /reports/orders/{id}` — Xóa báo cáo (cascade báo cáo sản phẩm).
+- [x] Xác thực bằng JWT do service ở Bài thực hành 2 phát hành.
+- [x] Kiểm tra API bằng Swagger, file `.http` và Postman.
+
 ---
 
 ## 15. Bài thực hành 4 — Order Management Service (SOA)
@@ -708,7 +787,209 @@ Khi thêm/cập nhật/xóa `order_items`, `total_amount` và `updated_at` của
 
 ---
 
-## 16. GitHub
+## 16. Bài thực hành 5 — Reporting Service (SOA)
+
+### Kiến trúc
+
+```text
+                 ┌─────────────────────────────┐
+                 │  SOA (Auth + Product)       │
+                 │  http://localhost:5131      │
+                 │  Database: SOA              │
+                 └──────────┬──────────┬───────┘
+                            │          │
+             JWT + sản phẩm │          │ JWT + tồn kho/đơn
+                            │          │
+                 ┌──────────▼──────┐   │
+                 │ SOA.OrderService│   │
+                 │ localhost:5132  │   │
+                 │ DB: SOA_Orders  │   │
+                 └──────────┬──────┘   │
+                            │          │
+               dữ liệu đơn  │          │ dữ liệu sản phẩm
+                            ▼          ▼
+                 ┌─────────────────────────────┐
+                 │  SOA.ReportService          │
+                 │  http://localhost:5133      │
+                 │  Database: SOA_Reports      │
+                 │  - /reports/orders          │
+                 │  - /reports/products        │
+                 └─────────────────────────────┘
+```
+
+- Reporting service chạy **độc lập** trên cổng `5133` và database `SOA_Reports`.
+- Xác thực bằng JWT do service ở Bài thực hành 2 phát hành (dùng chung `Jwt:Key`, `Jwt:Issuer`, `Jwt:Audience`).
+- Khi tạo báo cáo, Reporting service gọi:
+  - `GET /orders/{id}` của Order service (`localhost:5132`) để lấy dữ liệu đơn hàng.
+  - `GET /products/{id}` của Product service (`localhost:5131`) để kiểm tra sản phẩm.
+  - Header `Authorization: Bearer <JWT>` được forward sang các service con.
+
+### Nghiệp vụ tính toán
+
+**Tạo báo cáo đơn hàng — `POST /reports/orders`**
+
+```json
+{
+  "orderId": 1,
+  "itemCosts": [
+    { "productId": 1, "costPrice": 20000000 },
+    { "productId": 5, "costPrice": 5000000 }
+  ]
+}
+```
+
+- `total_revenue` = tổng `order_items.total_price` của đơn hàng (nếu đơn không có item thì dùng `total_amount`).
+- Nếu truyền `itemCosts`: `cost = costPrice * quantity` cho từng sản phẩm.
+- Nếu không truyền giá vốn cho sản phẩm nào: áp dụng `Reporting:DefaultCostRatio` (mặc định `0.7`) trên doanh thu sản phẩm đó.
+- `total_profit = total_revenue - total_cost`.
+
+**Tạo báo cáo sản phẩm — `POST /reports/products`**
+
+```json
+{
+  "orderReportId": 1,
+  "productId": 5,
+  "costPrice": 5000000
+}
+```
+
+- `orderReportId` phải tồn tại trong `orders_reports`; `productId` phải tồn tại ở Product service.
+- `total_sold` = tổng `quantity`, `revenue` = tổng `total_price` của sản phẩm trong đơn hàng liên kết.
+- Nếu truyền `costPrice`: `cost = costPrice * total_sold`.
+- Nếu không truyền `costPrice`: chi phí được phân bổ theo tỷ trọng doanh thu từ báo cáo đơn hàng:
+  `cost = orderReport.total_cost * (revenue / orderReport.total_revenue)`.
+- `profit = revenue - cost`.
+
+**Xóa báo cáo**
+
+- `DELETE /reports/orders/{id}` xóa cascade các `product_reports` liên quan (`ON DELETE CASCADE`).
+- `DELETE /reports/products/{id}` xóa một báo cáo sản phẩm.
+
+### Cấu hình
+
+`SOA.ReportService/appsettings.json`:
+
+```json
+{
+  "Urls": "http://localhost:5133",
+  "ConnectionStrings": {
+    "DefaultConnection": "Server=(localdb)\\MSSQLLocalDB;Database=SOA_Reports;Trusted_Connection=True;TrustServerCertificate=True"
+  },
+  "Jwt": {
+    "Key": "SOA_JWT_SECRET_KEY_12345678901234567890",
+    "Issuer": "SOA",
+    "Audience": "SOA"
+  },
+  "Services": {
+    "OrderServiceBaseUrl": "http://localhost:5132",
+    "ProductServiceBaseUrl": "http://localhost:5131"
+  },
+  "Reporting": {
+    "DefaultCostRatio": 0.7
+  }
+}
+```
+
+### Chạy ba service
+
+```bash
+dotnet run --project SOA.csproj --launch-profile http
+dotnet run --project SOA.OrderService/SOA.OrderService.csproj --launch-profile http
+dotnet run --project SOA.ReportService/SOA.ReportService.csproj --launch-profile http
+```
+
+Swagger của Reporting service:
+
+```text
+http://localhost:5133/swagger/index.html
+```
+
+### Ví dụ sử dụng
+
+**Bước 1 — Lấy JWT token:**
+
+```http
+POST http://localhost:5131/login
+Content-Type: application/json
+
+{
+  "userName": "admin",
+  "password": "123456"
+}
+```
+
+**Bước 2 — Tạo báo cáo đơn hàng:**
+
+```http
+POST http://localhost:5133/reports/orders
+Authorization: Bearer <JWT_TOKEN>
+Content-Type: application/json
+
+{
+  "orderId": 1,
+  "itemCosts": [
+    { "productId": 1, "costPrice": 20000000 },
+    { "productId": 5, "costPrice": 5000000 }
+  ]
+}
+```
+
+Kết quả `201 Created`:
+
+```json
+{
+  "id": 3,
+  "orderId": 1,
+  "totalRevenue": 38000000.00,
+  "totalCost": 30000000.00,
+  "totalProfit": 8000000.00
+}
+```
+
+**Bước 3 — Tạo báo cáo sản phẩm từ báo cáo đơn hàng vừa tạo:**
+
+```http
+POST http://localhost:5133/reports/products
+Authorization: Bearer <JWT_TOKEN>
+Content-Type: application/json
+
+{
+  "orderReportId": 3,
+  "productId": 1
+}
+```
+
+Kết quả `201 Created`:
+
+```json
+{
+  "id": 4,
+  "orderReportId": 3,
+  "productId": 1,
+  "totalSold": 1,
+  "revenue": 25000000.00,
+  "cost": 19736842.11,
+  "profit": 5263157.89
+}
+```
+
+**Bước 4 — Xem / xóa báo cáo:**
+
+```http
+GET    http://localhost:5133/reports/orders
+GET    http://localhost:5133/reports/orders/{id}
+GET    http://localhost:5133/reports/products
+GET    http://localhost:5133/reports/products/{id}
+DELETE http://localhost:5133/reports/products/{id}
+DELETE http://localhost:5133/reports/orders/{id}
+Authorization: Bearer <JWT_TOKEN>
+```
+
+> Có thể dùng file [`SOA.ReportService/SOA.ReportService.http`](SOA.ReportService/SOA.ReportService.http) để gửi toàn bộ request mẫu.
+
+---
+
+## 17. GitHub
 
 Repository:
 
@@ -722,9 +1003,15 @@ Nhánh Bài thực hành 4:
 feature/bth4-order-management
 ```
 
+Nhánh Bài thực hành 5:
+
+```text
+feature/bth5-reporting-service
+```
+
 ---
 
-## 17. Tác giả
+## 18. Tác giả
 
 **Project:** SOA-JWT
 

@@ -1,4 +1,5 @@
 <Solution>
   <Project Path="SOA.csproj" />
   <Project Path="SOA.OrderService/SOA.OrderService.csproj" />
+  <Project Path="SOA.ReportService/SOA.ReportService.csproj" />
 </Solution>
